@@ -1,7 +1,11 @@
 package com.senac.restapi.screens
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,12 +25,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import coil3.compose.AsyncImage
+import com.senac.restapi.database.TripEntity
 import com.senac.restapi.ui.theme.*
 import com.senac.restapi.viewmodel.DestinationViewModel
+import com.senac.restapi.viewmodel.LocationState
+import com.senac.restapi.viewmodel.LocationViewModel
 import com.senac.restapi.viewmodel.TripViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 enum class MenuItem(val title: String, val icon: ImageVector) {
     HOME("Menu Geral", Icons.Default.Home),
@@ -40,10 +52,13 @@ enum class MenuItem(val title: String, val icon: ImageVector) {
 fun MenuScreen(
     destinationViewModel: DestinationViewModel,
     tripViewModel: TripViewModel,
+    locationViewModel: LocationViewModel,
     userId: Int
 ) {
     val destinations by destinationViewModel.destinations.collectAsStateWithLifecycle()
     val isLoading by destinationViewModel.loadState.collectAsStateWithLifecycle()
+    val locationState by locationViewModel.locationState.collectAsStateWithLifecycle()
+    val currentCityTrip by tripViewModel.currentCityTrip.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var selectedMenuItem by remember { mutableStateOf(MenuItem.HOME) }
@@ -209,7 +224,16 @@ fun MenuScreen(
                     MenuItem.HOME -> {
                         HomeContent(
                             destinations = destinations,
-                            isLoading = isLoading
+                            isLoading = isLoading,
+                            locationState = locationState,
+                            currentCityTrip = currentCityTrip,
+                            onCityLocated = { city ->
+                                tripViewModel.setCurrentUserId(userId)
+                                tripViewModel.setCurrentCity(city)
+                            },
+                            onRequestLocation = {
+                                locationViewModel.requestUserCity()
+                            }
                         )
                     }
                     MenuItem.NEW_TRIP -> {
@@ -275,8 +299,51 @@ fun AboutContent() {
 @Composable
 fun HomeContent(
     destinations: List<com.senac.restapi.database.DestinationEntity>,
-    isLoading: com.senac.restapi.viewmodel.DestinationLoadState
+    isLoading: com.senac.restapi.viewmodel.DestinationLoadState,
+    locationState: LocationState,
+    currentCityTrip: TripEntity?,
+    onCityLocated: (String) -> Unit,
+    onRequestLocation: () -> Unit
 ) {
+    val context = LocalContext.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            onRequestLocation()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val hasFineLocation = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val hasCoarseLocation = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (hasFineLocation || hasCoarseLocation) {
+            onRequestLocation()
+        } else {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+    }
+
+    LaunchedEffect(locationState) {
+        if (locationState is LocationState.Success) {
+            onCityLocated(locationState.city)
+        }
+    }
+
     when (isLoading) {
         is com.senac.restapi.viewmodel.DestinationLoadState.Loading -> {
             Column(
@@ -307,6 +374,22 @@ fun HomeContent(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item {
+                        CurrentLocationTripCard(
+                            locationState = locationState,
+                            trip = currentCityTrip,
+                            onRequestPermission = {
+                                permissionLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            },
+                            onRequestLocation = onRequestLocation
+                        )
+                    }
+
+                    item {
                         Text(
                             text = "${destinations.size} destinos disponíveis",
                             fontSize = 13.sp,
@@ -316,6 +399,99 @@ fun HomeContent(
                     }
                     items(destinations) { destination ->
                         DestinationCard(destination = destination)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CurrentLocationTripCard(
+    locationState: LocationState,
+    trip: TripEntity?,
+    onRequestPermission: () -> Unit,
+    onRequestLocation: () -> Unit
+) {
+    val dateFormatter = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
+    val currencyFormatter = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = TravelCardBg),
+        elevation = CardDefaults.cardElevation(4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Viagem atual pela sua localização",
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                color = TravelGreenDark
+            )
+
+            when (locationState) {
+                LocationState.Idle,
+                LocationState.Loading -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            color = TravelGreen,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Buscando sua cidade...", color = TravelGray, fontSize = 14.sp)
+                    }
+                }
+
+                LocationState.PermissionRequired -> {
+                    Text(
+                        text = "Permita o acesso à localização para buscar uma viagem na sua cidade.",
+                        color = TravelGray,
+                        fontSize = 14.sp
+                    )
+                    Button(
+                        onClick = onRequestPermission,
+                        colors = ButtonDefaults.buttonColors(containerColor = TravelGreen)
+                    ) {
+                        Text("Permitir localização")
+                    }
+                }
+
+                is LocationState.Error -> {
+                    Text(
+                        text = locationState.message,
+                        color = TravelError,
+                        fontSize = 14.sp
+                    )
+                    TextButton(onClick = onRequestLocation) {
+                        Text("Tentar novamente", color = TravelGreen)
+                    }
+                }
+
+                is LocationState.Success -> {
+                    Text(
+                        text = "Cidade: ${locationState.city}",
+                        color = TravelGray,
+                        fontSize = 14.sp
+                    )
+
+                    if (trip == null) {
+                        Text(
+                            text = "Nenhuma viagem ativa encontrada para esta cidade hoje.",
+                            color = TravelGray,
+                            fontSize = 14.sp
+                        )
+                    } else {
+                        Text("Destino: ${trip.destino}", color = TravelOnSurface, fontSize = 14.sp)
+                        Text("Data início: ${dateFormatter.format(Date(trip.dataInicio))}", color = TravelOnSurface, fontSize = 14.sp)
+                        Text("Data final: ${dateFormatter.format(Date(trip.dataFim))}", color = TravelOnSurface, fontSize = 14.sp)
+                        Text("Tipo: ${trip.tipo}", color = TravelOnSurface, fontSize = 14.sp)
+                        Text("Orçamento: ${currencyFormatter.format(trip.orcamento)}", color = TravelOnSurface, fontSize = 14.sp)
+                        Text("Total de gastos: ${currencyFormatter.format(0)}", color = TravelOnSurface, fontSize = 14.sp)
                     }
                 }
             }

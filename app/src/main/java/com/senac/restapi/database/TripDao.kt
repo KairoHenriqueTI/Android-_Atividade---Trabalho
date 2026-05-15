@@ -22,6 +22,19 @@ interface TripDao {
     @Query("SELECT * FROM trips WHERE userId = :userId ORDER BY dataInicio DESC")
     fun getTripsByUserId(userId: Int): Flow<List<TripEntity>>
 
+    @Query(
+        """
+        SELECT * FROM trips
+        WHERE userId = :userId
+        AND LOWER(destino) = LOWER(:cidade)
+        AND :dataAtual >= dataInicio
+        AND :dataAtual <= dataFim
+        ORDER BY dataInicio DESC
+        LIMIT 1
+        """
+    )
+    fun getCurrentTripByCity(userId: Int, cidade: String, dataAtual: Long): Flow<TripEntity?>
+
     @Query("SELECT * FROM trips WHERE id = :tripId LIMIT 1")
     suspend fun getTripById(tripId: Int): TripEntity?
 }

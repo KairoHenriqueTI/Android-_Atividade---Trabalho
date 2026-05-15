@@ -11,6 +11,7 @@ import com.senac.restapi.screens.LoginScreen
 import com.senac.restapi.screens.MenuScreen
 import com.senac.restapi.screens.RegisterScreen
 import com.senac.restapi.viewmodel.DestinationViewModel
+import com.senac.restapi.viewmodel.LocationViewModel
 import com.senac.restapi.viewmodel.UserViewModel
 import com.senac.restapi.viewmodel.TripViewModel
 
@@ -18,7 +19,8 @@ import com.senac.restapi.viewmodel.TripViewModel
 fun AppNavGraph(
     destinationViewModel: DestinationViewModel,
     userViewModel: UserViewModel,
-    tripViewModel: TripViewModel
+    tripViewModel: TripViewModel,
+    locationViewModel: LocationViewModel
 ) {
     val navController = rememberNavController()
 
@@ -78,6 +80,7 @@ fun AppNavGraph(
             MenuScreen(
                 destinationViewModel = destinationViewModel,
                 tripViewModel = tripViewModel,
+                locationViewModel = locationViewModel,
                 userId = userId
             )
         }

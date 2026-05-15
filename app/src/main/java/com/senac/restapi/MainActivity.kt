@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.senac.restapi.navigation.AppNavGraph
 import com.senac.restapi.ui.theme.RestApiTheme
 import com.senac.restapi.viewmodel.DestinationViewModel
+import com.senac.restapi.viewmodel.LocationViewModel
 import com.senac.restapi.viewmodel.UserViewModel
 import com.senac.restapi.viewmodel.TripViewModel
 
@@ -20,10 +21,12 @@ class MainActivity : ComponentActivity() {
                 val destinationViewModel: DestinationViewModel = viewModel()
                 val userViewModel: UserViewModel = viewModel()
                 val tripViewModel: TripViewModel = viewModel()
+                val locationViewModel: LocationViewModel = viewModel()
                 AppNavGraph(
                     destinationViewModel = destinationViewModel,
                     userViewModel = userViewModel,
-                    tripViewModel = tripViewModel
+                    tripViewModel = tripViewModel,
+                    locationViewModel = locationViewModel
                 )
             }
         }

@@ -24,9 +24,14 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
     val operationState: StateFlow<TripOperationState> = _operationState
 
     private val _currentUserId = MutableStateFlow<Int?>(null)
+    private val _currentCity = MutableStateFlow<String?>(null)
 
     fun setCurrentUserId(userId: Int) {
         _currentUserId.value = userId
+    }
+
+    fun setCurrentCity(city: String) {
+        _currentCity.value = city
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -43,6 +48,25 @@ class TripViewModel(application: Application) : AndroidViewModel(application) {
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val currentCityTrip: StateFlow<TripEntity?> = combine(_currentUserId, _currentCity) { userId, city ->
+        userId to city
+    }.flatMapLatest { (userId, city) ->
+        if (userId != null && !city.isNullOrBlank()) {
+            tripDao.getCurrentTripByCity(
+                userId = userId,
+                cidade = city,
+                dataAtual = System.currentTimeMillis()
+            )
+        } else {
+            flowOf(null)
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
 
     fun addTrip(
         userId: Int,
